@@ -1,3 +1,33 @@
 .history/
- upstream/
+upstream/
 SHUHUA_GUIDE.md
+
+# Local inputs and teammate handoff bundles
+/m1_inference_inputs/
+/M2_BasicPBC_Evaluation/
+/M3_BasicPBC_Dev_Handoff/
+/M2_BasicPBC_Evaluation.zip
+/M3_BasicPBC_Dev_Handoff.zip
+
+# Generated predictions and experiment runs
+/M1_BasicPBC_Results/
+/M1_BasicPBC_Results.zip
+/iris_comparison_[0-9]*/
+/raft_ablation_[0-9]*/
+/reference_selection_dev/
+/region_fallback_pilot/
+/replication_bocchi_[0-9]*/
+/seeded_bocchi_[0-9]*/
+/sequence_comparison_[0-9]*/
+
+# Exported experiment bundles
+/Bocchi_Iris_Reference_Comparison.zip
+/Bocchi_Sequence_Comparison.zip
+/Bocchi_Sequence_Replication.zip
+/Bocchi_Controlled_Comparison.zip
+/BasicPBC_RAFT_Ablation.zip
+/Reference_Frame_Selection_Pilot.zip
+/BasicPBC_Region_Fallback_Pilot.zip
+
+# Output from the reference selection walkthrough
+/reference_selection_run/
