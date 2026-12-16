@@ -31,3 +31,16 @@ SHUHUA_GUIDE.md
 
 # Output from the reference selection walkthrough
 /reference_selection_run/
+
+# Evaluation runs and local datasets, checkpoints and Python environments
+/runs/
+/outputs/
+/data/
+/.venv/
+/venv/
+/.pytest_cache/
+/.ruff_cache/
+__pycache__/
+*.py[cod]
+*.log
+/MINGYANG_MILESTONES.md

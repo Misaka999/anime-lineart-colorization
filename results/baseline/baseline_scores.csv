@@ -1,0 +1,6 @@
+pair_id,split,clip_id,ref_frame,target_frame,status,reason,correct_pixels,foreground_pixels,pixel_accuracy,correct_regions,foreground_regions,region_accuracy
+bocchi_0001,dev,Bocchi,0000,0001,ok,,140842,141721,0.99379767,112,171,0.65497076
+bocchi_0041,dev,Bocchi,0040,0041,ok,,167026,180013,0.92785521,51,129,0.39534884
+bocchi_0101,dev,Bocchi,0100,0101,ok,,510078,518499,0.98375889,60,100,0.60000000
+amy_0001,dev,amy,0000,0001,ok,,144544,144611,0.99953669,41,50,0.82000000
+amy_0061,dev,amy,0060,0061,ok,,46328,46525,0.99576572,40,52,0.76923077
