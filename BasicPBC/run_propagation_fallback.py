@@ -5,7 +5,6 @@ from collections import defaultdict
 import json
 import os
 from pathlib import Path
-import sys
 
 import numpy as np
 import torch
@@ -18,10 +17,10 @@ from paint.utils import colorize_label_image, read_seg_2_np
 
 
 CODE = Path(__file__).resolve().parent
-BENCHMARK = CODE.parent.parent / "PaintBucket_v2_Full_Test"
-sys.path.insert(0, str(BENCHMARK))
 import run_benchmark as bench
 from evaluate_pairs import packed_channels, read_png, score_pair
+
+BENCHMARK = bench.ROOT
 
 
 OUTPUT = BENCHMARK / "propagation_alpha_fallback"

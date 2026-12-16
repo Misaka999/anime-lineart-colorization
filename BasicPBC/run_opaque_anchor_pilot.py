@@ -9,6 +9,7 @@ import numpy as np
 import torch
 
 from basicsr.data.pbc_inference_dataset import AnimeInferenceDataset
+from inference_line_frames import extract_seg_from_line
 from basicsr.models.reference_fallback import aggregate_color_votes, fill_unmatched_regions, winning_colors
 from paint.utils import colorize_label_image, read_seg_2_np
 from run_propagation_fallback import (BENCHMARK, CODE, OUTPUT, bench, evaluate, load_inference_model,
@@ -25,6 +26,8 @@ FILL_ONLY_DESTINATION = BENCHMARK / "first_frame_fill_only_full_test"
 COMBINED_CHARACTERS = ("Bocchi", "Ichika")
 COMBINED_METHOD = "first_frame_fill_and_correct"
 FILL_ONLY_METHOD = "first_frame_fill_only"
+FIXED_METHOD = "fixed_first_frame"
+FIXED_DESTINATION = BENCHMARK / "fixed_first_frame_full_test"
 FULL_FRAMES = 299
 MIN_ANCHOR_VOTE = 0.60
 MIN_ANCHOR_MARGIN = 0.15
@@ -72,6 +75,9 @@ def run_character(model, character, end, destination, anchors, *, full_test=Fals
     cache = BENCHMARK / "cache" / character / "frames"
     frames = [(source / "line" / f"{i:04}.png", cache / f"{i:04}" / "seg.png") for i in range(end + 1)]
     seed = cache / "0000"
+    fixed_only = FIXED_METHOD in anchors
+    if fixed_only:
+        bench.preprocess(character, 0)
     first_reference = (*frames[0], seed / "seg.json", seed / "gt.png")
     references = {}
     for method, anchor in anchors.items():
@@ -95,16 +101,27 @@ def run_character(model, character, end, destination, anchors, *, full_test=Fals
             scores.extend(record["rows"])
             continue
         recover = False
-        immediate_scores = match_regions(model, dataset, frames[frame], frames[frame - 1],
-                                         seed / "gt.png" if frame == 1 else None)
-        if references and frame > 1:
+        if fixed_only:
+            # Prepare target segmentation from line art only when the shared cache is absent
+            line, segmentation = frames[frame]
+            if not segmentation.is_file():
+                segmentation.parent.mkdir(parents=True, exist_ok=True)
+                temporary = segmentation.with_suffix(".tmp.png")
+                extract_seg_from_line(str(line), str(temporary))
+                temporary.replace(segmentation)
+            immediate_scores = match_regions(model, dataset, frames[frame], frames[0], seed / "gt.png")
+        else:
+            immediate_scores = match_regions(model, dataset, frames[frame], frames[frame - 1],
+                                             seed / "gt.png" if frame == 1 else None)
+        if references and frame > 1 and not fixed_only:
             labels = read_seg_2_np(str(frames[frame][1]))
         record = {"palettes": {}, "rows": [], "audit": {}}
         fills_by_method = {}
         for method in anchors:
-            primary = aggregate_color_votes(immediate_scores, palettes[method])
+            palette = reference_palettes[method] if method == FIXED_METHOD else palettes[method]
+            primary = aggregate_color_votes(immediate_scores, palette)
             fills = []
-            if frame == 1 or method not in references:
+            if frame == 1 or method not in references or method == FIXED_METHOD:
                 corrected = winning_colors(*primary)
                 audit = []
             else:
@@ -166,7 +183,7 @@ def run_pilot(model, end):
     summarize(scores, DESTINATION / f"summary_{end:03}.csv")
 
 
-def full_test_characters(selected=None):
+def full_test_characters(selected=None, *, require_cache=True):
     characters = sorted(path.name for path in bench.DATA.iterdir() if path.is_dir())
     if len(characters) != 10:
         raise ValueError(f"Expected 10 official test characters, found {len(characters)}")
@@ -178,10 +195,14 @@ def full_test_characters(selected=None):
     for character in characters:
         source = bench.DATA / character
         cache = BENCHMARK / "cache" / character / "frames"
-        required = [cache / "0000" / name for name in ("gt.png", "seg.json")]
+        required = [source / "gt" / "0000.png"]
+        if require_cache:
+            required.extend(cache / "0000" / name for name in ("gt.png", "seg.json"))
         for frame in range(FULL_FRAMES + 1):
             name = f"{frame:04}"
-            required.extend((source / "line" / f"{name}.png", cache / name / "seg.png"))
+            required.append(source / "line" / f"{name}.png")
+            if require_cache:
+                required.append(cache / name / "seg.png")
             if frame:
                 required.extend((source / "gt" / f"{name}.png", source / "seg" / f"{name}.png",
                                  source / "seg" / f"{name}.json"))
@@ -210,13 +231,15 @@ def completed_combined_scores(folder, character):
 
 
 def run_full_test(model, characters, destination, *, forward_only=False, fill_transparent=False,
-                  extend_combined=False, fill_only=False):
+                  extend_combined=False, fill_only=False, fixed_only=False):
     scores = []
     progress = destination / ("progress_full.json" if extend_combined else "progress.json")
     summary = "summary_full" if extend_combined else "summary"
     method = COMBINED_METHOD if fill_transparent else "first_frame"
     if fill_only:
         method = FILL_ONLY_METHOD
+    if fixed_only:
+        method = FIXED_METHOD
     anchors = {"forward": None} if forward_only else {method: ANCHORS["first_frame"]}
     extra_counts = () if forward_only else ("opaque_replacements",)
     for index, character in enumerate(characters):
@@ -250,16 +273,21 @@ def main():
     scope.add_argument("--combined-pilot", action="store_true", help="598 Bocchi and Ichika targets with both first-frame repairs")
     scope.add_argument("--combined-full-test", action="store_true", help="extend the combined pilot to all 2,990 test targets")
     scope.add_argument("--fill-only-full-test", action="store_true", help="2,990 targets with only first-frame transparent fills")
+    scope.add_argument("--fixed-first-frame-full-test", action="store_true",
+                       help="2,990 independent targets using only the real colored frame 0000")
     parser.add_argument("--plan-only", action="store_true", help="validate full-test inputs and exit before inference")
     args = parser.parse_args()
     combined = args.combined_pilot or args.combined_full_test
-    full_test = args.full_test or args.forward_full_test or combined or args.fill_only_full_test
+    full_test = args.full_test or args.forward_full_test or combined or args.fill_only_full_test or args.fixed_first_frame_full_test
     if args.plan_only and not full_test:
         parser.error("--plan-only requires a full-test mode")
     destination = DESTINATION
     if full_test:
-        characters = full_test_characters(COMBINED_CHARACTERS if args.combined_pilot else None)
-        if args.fill_only_full_test:
+        characters = full_test_characters(COMBINED_CHARACTERS if args.combined_pilot else None,
+                                          require_cache=not args.fixed_first_frame_full_test)
+        if args.fixed_first_frame_full_test:
+            destination = FIXED_DESTINATION
+        elif args.fill_only_full_test:
             destination = FILL_ONLY_DESTINATION
         elif combined:
             destination = COMBINED_DESTINATION
@@ -285,7 +313,7 @@ def main():
         if full_test:
             run_full_test(model, characters, destination, forward_only=args.forward_full_test,
                           fill_transparent=combined, extend_combined=args.combined_full_test,
-                          fill_only=args.fill_only_full_test)
+                          fill_only=args.fill_only_full_test, fixed_only=args.fixed_first_frame_full_test)
         else:
             run_pilot(model, args.frames)
 

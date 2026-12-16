@@ -6,16 +6,15 @@ import csv
 import json
 import os
 from pathlib import Path
-import sys
 from tempfile import mkdtemp
 
-from run_dinov2_comparison import PROJECT, STRATEGIES, valid_prediction
+from run_dinov2_comparison import STRATEGIES, valid_prediction
 from select_reference_frames import dinov2_patch_similarity, embed_dinov2_line_art
 
 
-BENCHMARK = PROJECT.parent / "PaintBucket_v2_Full_Test"
-sys.path.insert(0, str(BENCHMARK))
 import run_benchmark as bench
+
+BENCHMARK = bench.ROOT
 
 
 OUTPUT = BENCHMARK / "dinov2_full_test"

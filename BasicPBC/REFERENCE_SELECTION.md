@@ -120,3 +120,48 @@ The combined pilot runs `0001–0299` for Bocchi and Ichika. It starts from colo
 Run `python -u run_opaque_anchor_pilot.py --combined-full-test` to extend that run to all ten characters in the same directory. Complete characters are reused from their existing scores, frame checkpoints, and predictions. Incomplete sequences resume from their saved frame checkpoints. The full run writes `progress_full.json`, `summary_full_partial.csv`, and `summary_full_final.csv`, leaving the pilot summaries in place. Add `--plan-only` to list which completed characters will be reused.
 
 Run `python -u run_opaque_anchor_pilot.py --fill-only-full-test` for the transparent-fill-only ablation on the same 2,990 targets. This uses the same first-frame match and fill thresholds as the combined method, preserves the initial colors of already opaque regions, and propagates the filled result to the next frame. Output goes to `PaintBucket_v2_Full_Test/first_frame_fill_only_full_test/`. Rerun the same command to resume.
+
+### Fixed first-frame baseline (independent colorization)
+
+From the repository's BasicPBC directory, use the same pretrained weights and
+Python environment as the other full-test experiments. If ckpt/basicpbc.pth is
+absent, run python download_pretrained_models.py first.
+
+By default, the runners expect PaintBucket_Char_v2 and anime-lineart-colorization
+to be sibling directories, with the official test character folders under
+PaintBucket_Char_v2/PaintBucket_Char_v2/test/PaintBucket_Char_v2.
+If the dataset or output is in another location, set these environment
+variables to your own absolute paths (optional):
+
+```powershell
+$env:PAINTBUCKET_TEST_DATA = 'D:/data/PaintBucket_Char_v2/test/PaintBucket_Char_v2'
+$env:PAINTBUCKET_BENCHMARK_DIR = 'D:/results/PaintBucket_v2_Full_Test'
+```
+
+```powershell
+python -u run_opaque_anchor_pilot.py --fixed-first-frame-full-test --plan-only
+python -u run_opaque_anchor_pilot.py --fixed-first-frame-full-test
+```
+
+The preflight checks the 10 official test characters and 2,990 targets.
+The baseline uses frame 0000's original line art and its true color palette
+as the reference for every target (0001 through 0299). It runs a single
+BasicPBC match at RAFT 320, palette seed 42 and default line segmentation,
+selects the winning region colors, and never uses the previous prediction as
+input. The fixed reference palette is extracted using the same preprocessing
+as the long-sequence forward and combined experiments. Only scoring reads
+the target ground-truth colors and official labels.
+
+This mode works without any previous benchmark results: it reuses the shared
+line-art segmentation cache when available and prepares missing segmentations
+from line art. Output is written to fixed_first_frame_full_test/ under the
+benchmark directory. Rerun the command to resume from saved frame checkpoints.
+Compare summary_final.csv there with single_keyframe_forward_full_test/
+summary_final.csv and first_frame_fill_and_correct_pilot/summary_full_final.csv
+on the same 2,990 targets. The metrics are pooled foreground pixel accuracy,
+region accuracy, and unfilled rate.
+
+The full benchmark runner, evaluator, and Bocchi iris ROI are now versioned
+in BasicPBC/ (run_benchmark.py, evaluate_pairs.py, iris_roi.json). Historical
+output directories may contain older copies for provenance; the repository
+runners import the versioned modules.
