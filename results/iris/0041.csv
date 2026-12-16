@@ -1,0 +1,5 @@
+clip_id,ref_frame,target_frame,correct_pixels,foreground_pixels,pixel_accuracy,correct_regions,foreground_regions,region_accuracy,iris_correct_pixels,iris_pixels,iris_correct_regions,iris_regions
+Bocchi,0040,0041,167026,180013,0.92785521,51,129,0.39534884,0,380,0,7
+Bocchi,0039,0041,139364,180013,0.77418853,66,129,0.51162791,319,380,4,7
+Bocchi,0038,0041,136234,180013,0.75680090,65,129,0.50387597,319,380,4,7
+Bocchi,0037,0041,118716,180013,0.65948570,61,129,0.47286822,152,380,3,7

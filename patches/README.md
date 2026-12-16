@@ -1,5 +1,9 @@
 # BasicPBC project patch
 
+This patch preserves the original project integration at `ea1fa91`. The working
+source under [BasicPBC](../BasicPBC/) also includes the later segmentation and
+device changes. Use that directory for the [evaluation commands](../README.md).
+
 The project patch applies to BasicPBC commit `223bf783dea63770fcced4612ecf153883ce91cf`. It contains the nearest-mode ordering fix, fixed palette sampling, OpenCLIP reference selection, regional fallback, and the compatibility changes used for the project runs.
 
 From the outer `anime-lineart-colorization` repository, use a fresh BasicPBC checkout:

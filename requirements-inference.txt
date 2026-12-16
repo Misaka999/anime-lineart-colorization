@@ -1,0 +1,11 @@
+# Install a matching torch/torchvision pair for the target device first.
+-r requirements-evaluation.txt
+torch
+torchvision
+open_clip_torch
+matplotlib
+tqdm
+PyYAML
+requests
+lmdb
+networkx
