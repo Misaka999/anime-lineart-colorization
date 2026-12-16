@@ -305,7 +305,8 @@ class ModelInference:
         return {str(index): color.tolist() for index, color in enumerate(colors, start=1)}
 
     @torch.no_grad()
-    def inference_region_fallback(self, backup_loader, save_path, min_score, min_margin, keep_line=False):
+    def inference_region_fallback(self, backup_loader, save_path, min_score, min_margin, keep_line=False, *,
+                                  flow_cycle_px=None, min_bad_fraction=0.50):
         """Color independent targets with a primary and a backup reference."""
         self.model.eval()
         for primary, backup in tqdm(zip(self.test_loader, backup_loader), total=len(self.test_loader)):
@@ -318,21 +319,37 @@ class ModelInference:
                 osp.join(osp.dirname(osp.dirname(ref)), "seg", osp.basename(ref) + ".json")
                 for ref in refs
             ]
-            primary_colors = winning_colors(*self._reference_votes(primary, load_json(ref_color_paths[0])))
+            primary_palette = load_json(ref_color_paths[0])
+            flow_error_fraction = None
+            if flow_cycle_px is None:
+                primary_colors = winning_colors(*self._reference_votes(primary, primary_palette))
+            else:
+                matches = self.model(self.dis_data_to_cuda(primary), flow_cycle_px=flow_cycle_px)
+                primary_colors = winning_colors(*aggregate_color_votes(matches["match_scores"].cpu().numpy(),
+                                                                       primary_palette))
+                flow_error_fraction = matches["flow_error_fraction"].cpu().numpy()
             backup_colors, backup_votes = self._reference_votes(backup, load_json(ref_color_paths[1]))
+            labels = read_seg_2_np(label_path)
             repaired, fills = fill_unmatched_regions(primary_colors, backup_colors, backup_votes,
-                                                      read_seg_2_np(label_path), min_score, min_margin)
+                                                      labels, min_score, min_margin)
+            predictions = [("_primary", primary_colors), ("_backup", winning_colors(backup_colors, backup_votes))]
+            audit = {"primary": refs[0], "backup": refs[1], "min_score": min_score, "min_margin": min_margin}
+            if flow_error_fraction is not None:
+                predictions.append(("_alpha_fallback", repaired))
+                repaired, fills = fill_unmatched_regions(
+                    primary_colors, backup_colors, backup_votes, labels, min_score, min_margin,
+                    flow_error_fraction=flow_error_fraction, min_bad_fraction=min_bad_fraction
+                )
+                audit.update(flow_cycle_px=flow_cycle_px, min_bad_fraction=min_bad_fraction)
+            predictions.append(("", repaired))
             output = osp.join(save_path, clip)
             os.makedirs(output, exist_ok=True)
-            predictions = (("_primary", primary_colors), ("_backup", winning_colors(backup_colors, backup_votes)),
-                           ("", repaired))
             for suffix, colors in predictions:
                 base = osp.join(output, name + suffix)
                 dump_json(self._color_dict(colors), base + ".json")
                 colorize_label_image(label_path, base + ".json", base + ".png")
-            dump_json({"primary": refs[0], "backup": refs[1], "min_score": min_score,
-                       "min_margin": min_margin, "filled_regions": fills},
-                      osp.join(output, name + "_fallback.json"))
+            audit["filled_regions"] = fills
+            dump_json(audit, osp.join(output, name + "_fallback.json"))
             if keep_line:
                 merge_color_line(target + ".png", osp.join(output, name + ".png"),
                                  osp.join(output, name + "_keepline.png"))

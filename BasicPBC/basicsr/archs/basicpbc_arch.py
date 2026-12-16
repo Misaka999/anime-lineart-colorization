@@ -88,6 +88,21 @@ def flow_warp(x, flow, interpolation="bilinear", padding_mode="zeros", align_cor
     return output
 
 
+def flow_cycle_error_fraction(to_reference, to_target, labels, region_sizes, max_error):
+    """Return the fraction of inconsistent pixels for each target region."""
+    height, width = to_reference.shape[-2:]
+    x = torch.arange(width, device=to_reference.device) + to_reference[:, 0]
+    y = torch.arange(height, device=to_reference.device)[:, None] + to_reference[:, 1]
+    in_bounds = (x >= 0) & (x <= width - 1) & (y >= 0) & (y <= height - 1)
+    reverse = flow_warp(to_target, to_reference.permute(0, 2, 3, 1))
+    error = torch.linalg.vector_norm(to_reference + reverse, dim=1)
+    inconsistent = ~(in_bounds & (error <= max_error))
+    inconsistent = F.interpolate(inconsistent[:, None].float(), labels.shape[-2:], mode="nearest-exact")
+    pixel_counts = torch.bincount(labels.long().flatten(), weights=inconsistent.flatten(),
+                                  minlength=region_sizes.numel() + 1)
+    return pixel_counts[1:] / region_sizes
+
+
 def MLP(channels: list, do_bn=True):
     """Multi-layer perceptron"""
     n = len(channels)
@@ -580,7 +595,7 @@ class BasicPBC(nn.Module):
             self.config.descriptor_dim, self.config.ch_in, self.config.use_clip, self.config.encoder_resolution, self.config.clip_resolution
         )
 
-    def forward(self, data):
+    def forward(self, data, flow_cycle_px=None):
         """Run SuperGlue on a pair of keypoints and descriptors"""
         kpts, kpts_ref = (data["keypoints"].float(), data["keypoints_ref"].float())
 
@@ -669,7 +684,7 @@ class BasicPBC(nn.Module):
         indices1 = torch.where(valid1, indices1, indices1.new_tensor(-1))
 
         if all_matches is None:
-            return {
+            result = {
                 "match_scores": scores[:, :-1, :][0],
                 "matches0": indices0[0],  # use -1 for invalid match
                 "matching_scores0": mscores0[0],
@@ -680,6 +695,12 @@ class BasicPBC(nn.Module):
                 "valid_accuracy": -1,
                 "invalid_accuracy": -1,
             }
+            if flow_cycle_px is not None:
+                _, reverse_flow = self.raft(line_ref, line, iters=20, test_mode=True)
+                result["flow_error_fraction"] = flow_cycle_error_fraction(
+                    flow_up[:1], reverse_flow[:1], data["segment"][:1], data["numpixels"][0], flow_cycle_px
+                )
+            return result
         else:
             is_correct = all_matches_origin[0] == indices0[0]
             accuracy = (is_correct.sum() / len(all_matches_origin[0])).item()

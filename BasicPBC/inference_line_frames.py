@@ -1,4 +1,5 @@
 import argparse
+import math
 import os
 import torch
 import torch.utils.data as data
@@ -73,11 +74,11 @@ def generate_seg(path, seg_type="default", radius=4, save_color_seg=False, multi
             os.makedirs(seg_color_folder, exist_ok=True)
         
         if os.path.exists(gt_backup_folder):
-            # Restore the backup gt.
+            # Restore the backup gt
             shutil.rmtree(gt_folder)
             shutil.copytree(gt_backup_folder, gt_folder) 
         else:
-            # Back up the gt.
+            # Back up the gt
             shutil.copytree(gt_folder, gt_backup_folder)
 
         for line_path in sorted(glob(osp.join(line_folder, "*.png"))):
@@ -115,13 +116,13 @@ def align_fallback_dataset(primary, backup, multi_clip):
         for frame in dataset.data_list:
             clip = Path(frame["line"]).parent.parent.name if multi_clip else ""
             if clip in pairs or frame["gt_ref"] is None:
-                raise ValueError("Region fallback expects one target with a colored reference per clip.")
+                raise ValueError("Region fallback expects one target with a colored reference per clip")
             pairs[clip] = frame
         return pairs
 
     primary_pairs, backup_pairs = index_pairs(primary), index_pairs(backup)
     if not primary_pairs or primary_pairs.keys() != backup_pairs.keys():
-        raise ValueError("Primary and backup inputs must have the same target clips.")
+        raise ValueError("Primary and backup inputs must have the same target clips")
 
     for clip, target in primary_pairs.items():
         backup_target = backup_pairs[clip]
@@ -148,6 +149,10 @@ if __name__ == "__main__":
     parser.add_argument("--fallback_path", help="backup-reference inputs with the same targets as --path")
     parser.add_argument("--fallback_min_score", type=float, default=0.50, help="minimum opaque vote to fill a region")
     parser.add_argument("--fallback_min_margin", type=float, default=0.10, help="minimum gap above the next competing vote")
+    parser.add_argument("--fallback_flow_cycle_px", type=float,
+                        help="also repair opaque regions with a forward-backward flow error above this many RAFT pixels")
+    parser.add_argument("--fallback_flow_min_bad_fraction", type=float, default=0.50,
+                        help="minimum fraction of inconsistent pixels in an opaque region")
 
     args = parser.parse_args()
     if args.palette_seed is not None and not 0 <= args.palette_seed < 2**32:
@@ -156,6 +161,13 @@ if __name__ == "__main__":
         parser.error("--fallback_path requires --mode forward for independent reference-target pairs")
     if not (0 < args.fallback_min_score <= 1 and 0 < args.fallback_min_margin <= 1):
         parser.error("Fallback thresholds must be greater than 0 and at most 1")
+    if args.fallback_flow_cycle_px is not None:
+        if not args.fallback_path or args.use_light_model:
+            parser.error("--fallback_flow_cycle_px requires --fallback_path and the full BasicPBC model")
+        if not math.isfinite(args.fallback_flow_cycle_px) or args.fallback_flow_cycle_px <= 0:
+            parser.error("--fallback_flow_cycle_px must be finite and positive")
+        if not 0 < args.fallback_flow_min_bad_fraction <= 1:
+            parser.error("--fallback_flow_min_bad_fraction must be greater than 0 and at most 1")
 
     path = args.path
     mode = args.mode
@@ -217,6 +229,8 @@ if __name__ == "__main__":
     model_inference = ModelInference(model, dataloader)
     if args.fallback_path:
         model_inference.inference_region_fallback(backup_loader, path, args.fallback_min_score,
-                                                  args.fallback_min_margin, keep_line)
+                                                  args.fallback_min_margin, keep_line,
+                                                  flow_cycle_px=args.fallback_flow_cycle_px,
+                                                  min_bad_fraction=args.fallback_flow_min_bad_fraction)
     else:
         model_inference.inference_multi_gt(path, keep_line)
