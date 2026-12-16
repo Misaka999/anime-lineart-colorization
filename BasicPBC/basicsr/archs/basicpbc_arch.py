@@ -568,7 +568,7 @@ class BasicPBC(nn.Module):
         }
 
         self.raft = RAFT(args)
-        state_dict = torch.load(args["ckpt"])
+        state_dict = torch.load(args["ckpt"], map_location="cpu")
         real_state_dict = {k.split("module.")[-1]: v for k, v in state_dict.items()}
         self.raft.load_state_dict(real_state_dict)
         for param in self.raft.parameters():

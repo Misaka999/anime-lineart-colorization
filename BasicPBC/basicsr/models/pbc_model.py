@@ -204,9 +204,10 @@ class ModelInference:
             torch.set_rng_state(self.torch_rng_state0)
 
     def dis_data_to_cuda(self, data):
+        device = next(self.model.parameters()).device
         for key in data.keys():
             if isinstance(data[key], torch.Tensor):
-                data[key] = data[key].cuda()
+                data[key] = data[key].to(device)
         return data
 
     def inference_frame_by_frame(self, save_path, save_img=False):
