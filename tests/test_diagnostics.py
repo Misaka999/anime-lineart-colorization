@@ -13,6 +13,7 @@ from PIL import Image
 from evaluation.collect_predictions import collect
 from evaluation.palette_coverage import TEST, coverage
 from evaluation.score_iris import score_iris
+from experiments.prepare_clips import prepare
 
 
 def label_image(ids):
@@ -46,6 +47,20 @@ class DiagnosticTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             collect("forward", self.root, self.root / "partial")
         self.assertFalse((self.root / "partial").exists())
+
+    def test_clip_preparation_hides_target_colors_and_reverses_late_frames(self):
+        for kind in ("gt", "line"):
+            folder = self.root / "Bocchi" / kind
+            folder.mkdir(parents=True)
+            for number in range(40, 48):
+                (folder / f"{number:04d}.png").write_bytes(bytes([number]))
+        out = self.root / "clips"
+        self.assertEqual(prepare("nearest", self.root, out), 6)
+        self.assertEqual(len(list(out.glob("*/gt/*.png"))), 2)
+        self.assertEqual((out / "from_0047/gt/0000.png").read_bytes(), bytes([47]))
+        self.assertEqual((out / "from_0047/line/0003.png").read_bytes(), bytes([44]))
+        with self.assertRaisesRegex(ValueError, "empty"):
+            prepare("forward", self.root, out)
 
     def test_iris_ignores_other_regions(self):
         base = self.root / "Bocchi"
