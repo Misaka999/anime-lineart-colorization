@@ -95,6 +95,8 @@ def run_character(model, character, end, destination, anchors, *, full_test=Fals
         name = f"{frame:04}"
         checkpoint = destination / f"{name}.json"
         paths = {method: destination / method / f"{name}.png" for method in anchors}
+        if fixed_only and recover:
+            recover = frames[frame][1].is_file() and paths[FIXED_METHOD].with_suffix(".json").is_file()
         if recover and checkpoint.is_file() and all(path.is_file() for path in paths.values()):
             record = json.loads(checkpoint.read_text(encoding="utf-8"))
             palettes = record["palettes"]
@@ -183,9 +185,9 @@ def run_pilot(model, end):
     summarize(scores, DESTINATION / f"summary_{end:03}.csv")
 
 
-def full_test_characters(selected=None, *, require_cache=True):
+def full_test_characters(selected=None, *, require_cache=True, end=FULL_FRAMES):
     characters = sorted(path.name for path in bench.DATA.iterdir() if path.is_dir())
-    if len(characters) != 10:
+    if selected is None and len(characters) != 10:
         raise ValueError(f"Expected 10 official test characters, found {len(characters)}")
     if selected is not None:
         missing = set(selected) - set(characters)
@@ -198,7 +200,7 @@ def full_test_characters(selected=None, *, require_cache=True):
         required = [source / "gt" / "0000.png"]
         if require_cache:
             required.extend(cache / "0000" / name for name in ("gt.png", "seg.json"))
-        for frame in range(FULL_FRAMES + 1):
+        for frame in range(end + 1):
             name = f"{frame:04}"
             required.append(source / "line" / f"{name}.png")
             if require_cache:
