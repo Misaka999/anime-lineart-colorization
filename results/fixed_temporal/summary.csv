@@ -1,0 +1,7 @@
+method,targets,pixel_accuracy_pct,region_accuracy_pct,unfilled_pct
+Forward,2990,19.914126,12.016521,53.666754
+Forward + Correct,2990,24.731430,15.059355,58.302311
+Forward + Fill,2990,37.028917,21.594929,6.070513
+Forward + Fill + Correct,2990,48.498362,30.149362,6.324931
+Fixed first frame,2990,63.514840,40.337169,9.878630
+Fixed + Temporal Fill,2990,64.338106,42.907759,7.941481
