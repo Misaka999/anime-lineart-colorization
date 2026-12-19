@@ -1,6 +1,7 @@
 import argparse
 import math
 import os
+import shutil
 import torch
 import torch.utils.data as data
 from glob import glob
@@ -8,33 +9,39 @@ from os import path as osp
 from pathlib import Path
 from skimage import io, measure
 from torchvision.utils import save_image
-from torchvision.utils import save_image
 
-from basicsr.archs.basicpbc_arch import BasicPBC
-from basicsr.archs.basicpbc_light_arch import BasicPBC_light
-from basicsr.data.pbc_inference_dataset import PaintBucketInferenceDataset
-from basicsr.models.pbc_model import ModelInference
-from paint.colorlabel import ColorLabel
-from paint.lineart import LineArt, trappedball_fill
-from paint.utils import dump_json, np_2_labelpng, process_gt, read_line_2_np, read_seg_2_np, recolorize_seg
+from paint.closing import assign_bridge_labels, closing_bridges
 from paint.colorlabel import ColorLabel
 from paint.lineart import LineArt, trappedball_fill
 from paint.utils import dump_json, np_2_labelpng, process_gt, read_line_2_np, read_seg_2_np, recolorize_seg, colorize_label_image
-import shutil
+
 
 def extract_seg_from_color(color_img_path, line_path, seg_save_path):
     color_label = ColorLabel()
     color_label.extract_label_map(color_img_path, seg_save_path, line_path, extract_seg=True)
 
 
-def extract_seg_from_line(line_path, seg_save_path, save_color_seg=False, color_save_path=None):
-    lineart = LineArt(read_line_2_np(line_path))
+def label_line_art(line, closing_size=None):
+    """Label the original line art, optionally using temporary barriers across gaps"""
+    bridges = None
+    if closing_size is not None:
+        bridges = closing_bridges(line, closing_size)
+        line = line.copy()
+        line[bridges] = [0, 0, 0, 255]
+    lineart = LineArt(line)
     lineart.label_color_line()
-    seg_np = lineart.label_img
-    seg = np_2_labelpng(seg_np)
+    labels = lineart.label_img
+    if bridges is not None:
+        assign_bridge_labels(labels, bridges)
+    return labels
+
+
+def extract_seg_from_line(line_path, seg_save_path, save_color_seg=False, color_save_path=None, closing_size=None):
+    labels = label_line_art(read_line_2_np(line_path), closing_size)
+    seg = np_2_labelpng(labels)
     io.imsave(seg_save_path, seg, check_contrast=False)
     if save_color_seg:
-        color_seg = recolorize_seg(torch.from_numpy(seg_np)[None])
+        color_seg = recolorize_seg(torch.from_numpy(labels)[None])
         save_image(color_seg, color_save_path)
 
 
@@ -52,7 +59,7 @@ def extract_color_dict(gt_path, seg_path):
     dump_json(color_dict, save_path)
 
 
-def generate_seg(path, seg_type="default", radius=4, save_color_seg=False, multi_clip=False):
+def generate_seg(path, seg_type="default", radius=4, save_color_seg=False, multi_clip=False, closing_size=3):
     if seg_type == "trappedball":
         save_color_seg = True
 
@@ -86,8 +93,9 @@ def generate_seg(path, seg_type="default", radius=4, save_color_seg=False, multi
             seg_path = osp.join(seg_folder, name + ".png")
             seg_color_path = osp.join(seg_color_folder, name + ".png")
 
-            if seg_type == "default":
-                extract_seg_from_line(line_path, seg_path, save_color_seg, seg_color_path)
+            if seg_type in ("default", "closing"):
+                kernel_size = closing_size if seg_type == "closing" else None
+                extract_seg_from_line(line_path, seg_path, save_color_seg, seg_color_path, kernel_size)
             elif seg_type == "trappedball":
                 trappedball_fill(line_path, seg_color_path, radius, contour=True)
                 extract_seg_from_color(seg_color_path, line_path, seg_path)
@@ -101,7 +109,7 @@ def generate_seg(path, seg_type="default", radius=4, save_color_seg=False, multi
 
 
 def load_params(model_path):
-    full_model = torch.load(model_path)
+    full_model = torch.load(model_path, map_location="cpu")
     if "params_ema" in full_model:
         return full_model["params_ema"]
     elif "params" in full_model:
@@ -136,8 +144,13 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--path", type=str, default="dataset/test/laughing_girl", help="path to your anime clip folder or folder containing multiple clips.")
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto",
+                        help="inference device (auto prefers CUDA when available)")
+    parser.add_argument("--checkpoint", type=Path, help="override the BasicPBC checkpoint path")
     parser.add_argument("--mode", choices=["forward", "nearest"], default="forward", help="")
-    parser.add_argument("--seg_type", choices=["default", "trappedball"], default="default", help="choose `trappedball` if line art not closed.")
+    parser.add_argument("--seg_type", choices=["default", "trappedball", "closing"], default="default")
+    parser.add_argument("--closing-size", type=int, choices=(3, 5), default=3,
+                        help="odd square closing kernel width for --seg_type closing")
     parser.add_argument("--skip_seg", action="store_true", help="used when `seg` already exists.")
     parser.add_argument("--radius", type=int, default=4, help="used together with `--seg_type trappedball`. Increase the value if unclosed pixels' high.")
     parser.add_argument("--save_color_seg", action="store_true", help="add this arg to show colorized segment results. It's a must when `trappedball` chosen.")
@@ -155,6 +168,14 @@ if __name__ == "__main__":
                         help="minimum fraction of inconsistent pixels in an opaque region")
 
     args = parser.parse_args()
+    device = args.device
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    if device == "cuda" and not torch.cuda.is_available():
+        parser.error("CUDA was requested but is unavailable")
+    ckpt_path = args.checkpoint or Path("ckpt/basicpbc_light.pth" if args.use_light_model else "ckpt/basicpbc.pth")
+    if not ckpt_path.is_file():
+        parser.error(f"Checkpoint not found: {ckpt_path}")
     if args.palette_seed is not None and not 0 <= args.palette_seed < 2**32:
         parser.error("--palette_seed must be between 0 and 4294967295")
     if args.fallback_path and args.mode != "forward":
@@ -169,6 +190,12 @@ if __name__ == "__main__":
         if not 0 < args.fallback_flow_min_bad_fraction <= 1:
             parser.error("--fallback_flow_min_bad_fraction must be greater than 0 and at most 1")
 
+    # Segmentation and diagnostic figures do not need the model or OpenCLIP.
+    from basicsr.archs.basicpbc_arch import BasicPBC
+    from basicsr.archs.basicpbc_light_arch import BasicPBC_light
+    from basicsr.data.pbc_inference_dataset import PaintBucketInferenceDataset
+    from basicsr.models.pbc_model import ModelInference
+
     path = args.path
     mode = args.mode
     seg_type = args.seg_type
@@ -181,9 +208,9 @@ if __name__ == "__main__":
     keep_line= args.keep_line
 
     if not skip_seg:
-        generate_seg(path, seg_type, radius, save_color_seg, multi_clip)
+        generate_seg(path, seg_type, radius, save_color_seg, multi_clip, args.closing_size)
         if args.fallback_path:
-            generate_seg(args.fallback_path, seg_type, radius, save_color_seg, multi_clip)
+            generate_seg(args.fallback_path, seg_type, radius, save_color_seg, multi_clip, args.closing_size)
 
     palette_seed = args.palette_seed
     if args.fallback_path and palette_seed is None:
@@ -200,7 +227,6 @@ if __name__ == "__main__":
         backup_loader = data.DataLoader(backup, batch_size=1)
 
     if use_light_model:
-        ckpt_path = "ckpt/basicpbc_light.pth"
         model = BasicPBC_light(
             descriptor_dim=128,
             keypoint_encoder=[32, 64, 128],
@@ -210,7 +236,6 @@ if __name__ == "__main__":
             use_clip=True,
         )
     else:
-        ckpt_path = "ckpt/basicpbc.pth"
         model = BasicPBC(
             ch_in=6,
             descriptor_dim=128,
@@ -222,9 +247,8 @@ if __name__ == "__main__":
             clip_resolution=(320, 320),
         )
 
-    model = model.cuda()
     model.load_state_dict(load_params(ckpt_path))
-    model.eval()
+    model = model.to(device).eval()
 
     model_inference = ModelInference(model, dataloader)
     if args.fallback_path:

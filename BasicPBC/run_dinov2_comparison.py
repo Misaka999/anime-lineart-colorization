@@ -11,13 +11,12 @@ from tempfile import mkdtemp
 
 from PIL import Image
 
+from run_benchmark import DATA
 from select_reference_frames import read_pairs, select_references, write_csv
 
 
 CODE = Path(__file__).resolve().parent
 PROJECT = CODE.parent
-HANDOFF = PROJECT / "M3_BasicPBC_Dev_Handoff"
-DATA = PROJECT.parent / "PaintBucket_Char_v2/PaintBucket_Char_v2/test/PaintBucket_Char_v2"
 STRATEGIES = ("temporal", "visual", "dinov2_global", "dinov2_local")
 
 
@@ -63,7 +62,7 @@ def colorize(tasks, output):
 
 def run(output, device, batch_size):
     if not output.exists():
-        select_references(read_pairs(HANDOFF / "dev_pairs.csv"), DATA, output, 4, device, batch_size,
+        select_references(read_pairs(PROJECT / "manifests/dev_pairs.csv"), DATA, output, 4, device, batch_size,
                           include_dinov2=True)
 
     scoring = {}
@@ -87,7 +86,7 @@ def run(output, device, batch_size):
             shutil.copyfile(predictions[key], folder / f"{pair_id}.png")
         scores = output / f"{strategy}_scores.csv"
         subprocess.run(
-            [sys.executable, str(HANDOFF / "evaluate_pairs.py"), "--pairs", str(output / f"{strategy}_pairs.csv"),
+            [sys.executable, str(PROJECT / "evaluation/evaluate_pairs.py"), "--pairs", str(output / f"{strategy}_pairs.csv"),
              "--data-root", str(DATA), "--predictions", str(folder), "--output", str(scores)],
             cwd=CODE, check=True,
         )

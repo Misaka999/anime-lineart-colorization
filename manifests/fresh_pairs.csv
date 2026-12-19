@@ -1,0 +1,7 @@
+pair_id,split,clip_id,ref_frame,target_frame,ref_color,ref_line,target_line,target_gt,target_seg
+amy_0108,dev,amy,0107,0108,amy/gt/0107.png,amy/line/0107.png,amy/line/0108.png,amy/gt/0108.png,amy/seg/0108.png
+amy_0109,dev,amy,0108,0109,amy/gt/0108.png,amy/line/0108.png,amy/line/0109.png,amy/gt/0109.png,amy/seg/0109.png
+amy_0110,dev,amy,0109,0110,amy/gt/0109.png,amy/line/0109.png,amy/line/0110.png,amy/gt/0110.png,amy/seg/0110.png
+amy_0111,dev,amy,0110,0111,amy/gt/0110.png,amy/line/0110.png,amy/line/0111.png,amy/gt/0111.png,amy/seg/0111.png
+amy_0112,dev,amy,0111,0112,amy/gt/0111.png,amy/line/0111.png,amy/line/0112.png,amy/gt/0112.png,amy/seg/0112.png
+amy_0113,dev,amy,0112,0113,amy/gt/0112.png,amy/line/0112.png,amy/line/0113.png,amy/gt/0113.png,amy/seg/0113.png

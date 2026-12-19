@@ -151,10 +151,10 @@ def score(character, frame, method, prediction, reference="", window=""):
     palette = json.loads(labels.with_suffix(".json").read_text(encoding="utf-8"))
     result = score_pair(image, target, segments, palette)
     row = dict(character=character, frame=name, method=method, reference=reference,
-               sequence_window=window, prediction=prediction.relative_to(ROOT).as_posix(), **vars(result),
+               sequence_window=window, prediction=prediction.relative_to(ROOT).as_posix(), **{key: getattr(result, key) for key in COUNTS},
                iris_correct_pixels="", iris_pixels="", iris_correct_regions="", iris_regions="")
     if character == "Bocchi" and frame == 41 and not window:
-        roi = json.loads((CODE / "iris_roi.json").read_text(encoding="utf-8"))
+        roi = json.loads((CODE.parent / "manifests/iris_roi.json").read_text(encoding="utf-8"))
         iris = score_pair(image, target, segments, {str(i): palette[str(i)] for i in roi["segment_ids"]})
         row.update(iris_correct_pixels=iris.correct_pixels, iris_pixels=iris.foreground_pixels,
                    iris_correct_regions=iris.correct_regions, iris_regions=iris.foreground_regions)

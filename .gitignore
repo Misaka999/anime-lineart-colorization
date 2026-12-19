@@ -31,3 +31,35 @@ SHUHUA_GUIDE.md
 
 # Output from the reference selection walkthrough
 /reference_selection_run/
+
+# Evaluation runs and local datasets, checkpoints and Python environments
+/runs/
+/outputs/
+/data/
+/.venv/
+/venv/
+/.pytest_cache/
+/.ruff_cache/
+__pycache__/
+*.py[cod]
+*.log
+/MINGYANG_MILESTONES.md
+
+# Local planning notes, historical patches and duplicate inputs
+/PROJECT_TODO.md
+/patches/
+/docs/
+/BasicPBC/REFERENCE_SELECTION.md
+/BasicPBC/iris_roi.json
+/汇总.md
+/Amy_Controlled_Comparison_Results/
+
+# Only the six-way summary and segmentation regression fixtures are versioned.
+/results/*
+!/results/fixed_temporal/
+/results/fixed_temporal/*
+!/results/fixed_temporal/summary.csv
+!/results/segmentation/
+/results/segmentation/*
+!/results/segmentation/per_frame.csv
+!/results/segmentation/test_summary.csv

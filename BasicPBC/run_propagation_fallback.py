@@ -12,7 +12,9 @@ from torch.utils.data import default_collate
 
 from basicsr.data.pbc_inference_dataset import AnimeInferenceDataset
 from basicsr.models.reference_fallback import aggregate_color_votes, fill_unmatched_regions, winning_colors
-from inference_line_frames import BasicPBC, ModelInference, load_params
+from basicsr.archs.basicpbc_arch import BasicPBC
+from basicsr.models.pbc_model import ModelInference
+from inference_line_frames import load_params
 from paint.utils import colorize_label_image, read_seg_2_np
 
 
@@ -43,7 +45,7 @@ def evaluate(prediction, target, labels, colors):
     scores = score_pair(image, target, labels, colors)
     foreground_ids = [int(label) for label, color in colors.items() if int(label) > 0 and color[3] > 0]
     missed = np.count_nonzero(np.isin(packed_channels(labels), foreground_ids) & (image[..., 3] == 0))
-    return dict(**vars(scores), unfilled_pixels=int(missed))
+    return dict(**{key: getattr(scores, key) for key in bench.COUNTS}, unfilled_pixels=int(missed))
 
 
 @torch.inference_mode()

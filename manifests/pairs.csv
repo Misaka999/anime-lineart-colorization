@@ -1,0 +1,6 @@
+pair_id,split,clip_id,ref_frame,target_frame,ref_color,ref_line,target_line,target_gt,target_seg
+bocchi_0001,dev,Bocchi,0000,0001,Bocchi/gt/0000.png,Bocchi/line/0000.png,Bocchi/line/0001.png,Bocchi/gt/0001.png,Bocchi/seg/0001.png
+bocchi_0041,dev,Bocchi,0040,0041,Bocchi/gt/0040.png,Bocchi/line/0040.png,Bocchi/line/0041.png,Bocchi/gt/0041.png,Bocchi/seg/0041.png
+bocchi_0101,dev,Bocchi,0100,0101,Bocchi/gt/0100.png,Bocchi/line/0100.png,Bocchi/line/0101.png,Bocchi/gt/0101.png,Bocchi/seg/0101.png
+amy_0001,dev,amy,0000,0001,amy/gt/0000.png,amy/line/0000.png,amy/line/0001.png,amy/gt/0001.png,amy/seg/0001.png
+amy_0061,dev,amy,0060,0061,amy/gt/0060.png,amy/line/0060.png,amy/line/0061.png,amy/gt/0061.png,amy/seg/0061.png
